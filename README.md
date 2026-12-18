@@ -64,9 +64,13 @@ Alur singkat:
 3. **Save** menulis patch + nama ke pedal; panah patch buat pindah preset.
 4. **Converter** (`/gp5/gp5converter/`): pilih file `.prst` GP-5/GP-50 → convert → download.
 
-## Deploy
+## Deploy (otomatis)
 
-Folder `dist/` statis murni → taruh di GitHub Pages, Vercel, Netlify, atau Cloudflare Pages.
+Setiap push ke branch `main` → GitHub Actions (`.github/workflows/pages.yml`) otomatis `npm ci` + `npm run build` lalu deploy isi `dist/` ke GitHub Pages.
+
+Live: https://whoisr.github.io/GP-5-GP-50/
+
+Manual lokal kalau perlu: `npm run build` lalu copy `dist/` ke branch `gh-pages`.
 
 ## Catatan
 
