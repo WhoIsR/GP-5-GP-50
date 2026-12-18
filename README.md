@@ -2,6 +2,8 @@
 
 Editor web untuk pedal **Valeton GP-5 / GP-50**: konek ke pedal lewat **Web Bluetooth (BLE)** atau **Web MIDI (USB)**, baca & tulis patch, edit semua parameter efek, ubah urutan blok, global settings, CTL/footswitch, tempo/tap, halaman Scenes, dan konversi preset GP-5 ↔ GP-50 — semua jalan di browser, tanpa backend.
 
+**Live:** https://whoisr.github.io/GP-5-GP-50/
+
 > Kode aplikasi berasal dari editor web publik `https://rvalladares.com/gp5/gpeditor/` (unofficial, tidak berafiliasi dengan Valeton). Kredit untuk pembuat aslinya; repo ini cuma kemasan + build static-nya.
 
 ## Halaman
