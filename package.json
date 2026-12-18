@@ -1,0 +1,12 @@
+{
+  "name": "gp5-editor-rebuild",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "bootstrap": "5.3.8"
+  }
+}

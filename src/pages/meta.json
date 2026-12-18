@@ -1,0 +1,67 @@
+{
+ "editor": {
+  "title": "⚫ GP-5 / GP-50 Editor",
+  "description": "Unofficial web editor for the Valeton GP-5 and GP-50 multi-effects pedals, over Web Bluetooth.",
+  "html": {
+   "lang": "en",
+   "data-bs-theme": "dark"
+  },
+  "body": {
+   "data-conn": "disconnected",
+   "data-model": "gp5",
+   "class": "is-locked"
+  }
+ },
+ "usb": {
+  "title": "⚫ GP-5 / GP-50 USB Editor",
+  "description": "Unofficial web editor for the Valeton GP-5 and GP-50 multi-effects pedals, over USB (Web MIDI).",
+  "html": {
+   "lang": "en",
+   "data-bs-theme": "dark",
+   "data-transport": "usb"
+  },
+  "body": {
+   "data-conn": "disconnected",
+   "data-model": "gp5",
+   "class": "is-locked"
+  }
+ },
+ "scenes": {
+  "title": "⚫ GP-5 / GP-50 USB Editor",
+  "description": "Use scenes with the Valeton GP-5 and GP-50 multi-effects pedals, over USB (Web MIDI).",
+  "html": {
+   "lang": "en",
+   "data-bs-theme": "dark",
+   "data-transport": "usb"
+  },
+  "body": {
+   "data-conn": "disconnected",
+   "data-model": "gp5",
+   "class": "is-locked"
+  }
+ },
+ "scenes_bt": {
+  "title": "⚫ GP-5 / GP-50 Editor",
+  "description": "Use scenes with the Valeton GP-5 and GP-50 multi-effects pedals, over Web Bluetooth.",
+  "html": {
+   "lang": "en",
+   "data-bs-theme": "dark"
+  },
+  "body": {
+   "data-conn": "disconnected",
+   "data-model": "gp5",
+   "class": "is-locked"
+  }
+ },
+ "converter": {
+  "title": "GP-5 / GP-50 preset Converter / Viewer",
+  "description": "preset converter",
+  "html": {
+   "lang": "en",
+   "data-bs-theme": "dark"
+  },
+  "body": {
+   "class": "bg-dark"
+  }
+ }
+}

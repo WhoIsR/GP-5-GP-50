@@ -1,0 +1,43 @@
+/* Extra rules for the scenes variants of the editor. */
+#status_text[data-level="warning"] { color: #fcd34d; }
+
+.workspace { grid-template-areas: "chain" "live" "editor" "tools"; }
+@media (min-width: 992px) {
+    .workspace { grid-template-areas: "chain editor" "live editor" "tools editor"; }
+}
+
+/* Scenes (live mode): stored on/off and parameter states of the current patch */
+.scene-hint { flex: 1; }
+@media (max-width: 575.98px) { .scene-hint { display: none; } }
+body:not(.live-mode) .live-only-hint { display: none; }
+body.live-mode .edit-only-hint { display: none; }
+.scene-gap { display: inline-flex; align-items: center; gap: .375rem; font-size: .75rem; color: var(--text-muted); white-space: nowrap; }
+.scene-gap .form-select { width: auto; padding-top: .125rem; padding-bottom: .125rem; }
+.scene-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.scene { position: relative; }
+.scene-btn {
+    width: 100%; height: 100%; min-height: 5.25rem;
+    display: flex; flex-direction: column; align-items: flex-start; gap: .25rem;
+    padding: .5rem .625rem;
+    border-radius: .75rem;
+    border: 2px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    user-select: none;
+    touch-action: manipulation;
+    transition: border-color .12s, background-color .12s, box-shadow .12s;
+}
+.scene-btn:not(:disabled):hover { border-color: #4a5260; }
+.scene-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scene-btn:disabled { opacity: .55; }
+.scene-num { font-size: 1.5rem; font-weight: 800; line-height: 1; }
+.scene-name { font-size: .8rem; font-weight: 600; line-height: 1.2; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; word-break: break-word; }
+.scene-fx { font-size: .7rem; line-height: 1.25; color: var(--text-muted); letter-spacing: .03em; }
+.scene.is-empty .scene-btn { border-style: dashed; color: var(--text-muted); background: transparent; }
+.scene.is-empty .scene-name { font-family: inherit; font-style: italic; font-weight: 400; }
+.scene.is-storing .scene-btn { border-style: solid; border-color: var(--accent); }
+.scene.is-active .scene-btn { border-color: var(--on); background: rgba(34, 197, 94, .1); box-shadow: 0 0 0 1px rgba(34, 197, 94, .35); }
+.scene-clear { position: absolute; top: .3rem; right: .3rem; padding: 0 .4rem; font-size: .9rem; line-height: 1.3; }
+body.live-mode .scene-clear { display: none; }
+@media (max-width: 575.98px) { .scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

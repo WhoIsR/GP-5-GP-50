@@ -1,0 +1,34 @@
+/* Styles specific to the preset converter / viewer page. */
+.status { font-size: 0.75rem; }
+.img-effect { max-width: 46px !important; pointer-events: none; }
+.img-amp { max-width: 64px !important; pointer-events: none; }
+.btn-outline-secondary .img-effect,
+.btn-outline-secondary .img-amp { opacity: .25; }
+.display-5 { font-size: 2rem !important; }
+.display-5 small { font-size: 0.75rem !important; }
+.order-6 { order: 6 !important; }
+.order-7 { order: 7 !important; }
+.order-8 { order: 8 !important; }
+.order-9 { order: 9 !important; }
+.order-10 { order: 10 !important; }
+.order-last { order: 11 !important; }
+.btn-primary {
+    background: #0d6efd;
+    background: linear-gradient(180deg, rgba(13, 110, 253, 1) 0%, rgba(16, 88, 196, 1) 100%);
+}
+.btn-gradient {
+    background: #6c757d;
+    background: linear-gradient(180deg, rgba(108, 117, 125, 1) 0%, rgba(83, 91, 97, 1) 100%);
+}
+.btn-effects,
+.btn-effects:disabled { border-color: transparent; background-color: transparent; }
+.border-light { border-color: #4aa3ff !important; box-shadow: 0 0 10px #4aa3ff; }
+.fondo-b1 { background-color: #2094f0; }
+.fondo-b2 { background-color: #101838; }
+.btn-check + .btn-live { opacity: .25; border-color: transparent; }
+.btn-check:checked + .btn-live { opacity: 1 !important; border-color: transparent; }
+.effect-order { cursor: grab; user-select: none; }
+.effect-order.drop-before { border-left: 4px solid #00ff99 !important; }
+.effect-order.drop-after { border-right: 4px solid #00ff99 !important; }
+/* The original converter's Bootstrap build sets .pb-1 top padding to 1rem (bottom stays .25rem). */
+.pb-1 { padding-top: 1rem !important; }
