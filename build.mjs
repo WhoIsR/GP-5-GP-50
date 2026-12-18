@@ -42,7 +42,7 @@ function page({ out, source, converter = false, scenes = false }) {
         : `<link rel="stylesheet" href="${prefix}vendor/bootstrap.min.css"><link rel="stylesheet" href="${prefix}assets/editor.css">${scenes ? `<link rel="stylesheet" href="${prefix}assets/scenes.css">` : ''}`;
     const js = converter
         ? `<script src="${prefix}assets/converter.js" defer></script>`
-        : `<script src="${prefix}vendor/bootstrap.bundle.min.js" defer></script><script src="${prefix}assets/editor.js" defer></script>`;
+        : `<script src="${prefix}vendor/bootstrap.bundle.min.js" defer></script><script src="${prefix}assets/${source === 'scenes' ? 'scenes.js' : source === 'scenes_bt' ? 'scenes_bt.js' : 'editor.js'}" defer></script>`;
     const html = `<!doctype html>
 <html${attrs(m.html)}>
 <head>
@@ -76,6 +76,8 @@ copyFileSync(join(src, 'editor.js'), join(dist, 'assets/editor.js'));
 copyFileSync(join(src, 'converter.css'), join(dist, 'assets/converter.css'));
 copyFileSync(join(src, 'converter.js'), join(dist, 'assets/converter.js'));
 copyFileSync(join(src, 'scenes.css'), join(dist, 'assets/scenes.css'));
+copyFileSync(join(src, 'scenes.js'), join(dist, 'assets/scenes.js'));
+copyFileSync(join(src, 'scenes_bt.js'), join(dist, 'assets/scenes_bt.js'));
 
 page({ out: 'index.html', source: 'editor' });
 page({ out: 'gp5/gpeditor/index.html', source: 'editor' });

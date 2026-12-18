@@ -1,93 +1,785 @@
-/* Preset converter / viewer page: file picker, metadata readout, save and share. */
-(function () {
-    'use strict';
 
-    const $ = (id) => document.getElementById(id);
-    const fileInput = $('fileInput');
-    const saveBtn = $('saveBtn');
-
-    let isGp5 = 1;               // 1 = source is GP-5, 2 = source is GP-50
-    let originalFileName = 'preset.prst';
-    let convertedBytes = null;
-
-    function hexName(bytes, start) {
-        let out = '';
-        for (let i = 0; i < 10; i++) {
-            const c = bytes[start + i];
-            if (c >= 32 && c <= 126) out += String.fromCharCode(c);
-            else if (c === 0) out += ' ';
+        const header   = "47 50 2D 35 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 ";
+        const header50 = "47 50 2D 35 30 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 ";
+        let checksum = "XX ";
+        const spacer = "FF FF FF FF ";
+        let name = "";
+        const descriptor   = "00 00 00 00 00 00 FF 00 10 00 01 00 04 00 01 00 00 00 02 00 04 00 0A 45 4D 51 00 00 10 00 01 10 04 00 0A 00 00 00 02 10 04 00 08 00 00 00 01 00 10 00 01 20 04 00 31 00 00 00 02 20 04 00 78 00 00 00 02 00 86 01 01 30 04 00 ";
+        const descriptor50 = "00 00 00 00 00 00 FF 00 10 00 01 00 04 00 01 00 00 00 02 00 04 00 47 50 35 30 00 00 10 00 01 10 04 00 0A 00 00 00 02 10 04 00 08 00 00 00 01 00 3B 00 01 20 01 00 32 02 20 04 00 78 00 00 00 03 20 01 00 00 04 20 04 00 00 00 00 00 05 20 04 00 64 00 00 00 06 20 01 00 00 07 20 01 00 00 08 20 01 00 64 09 20 01 00 00 0A 20 01 00 00 02 00 86 01 01 30 04 00 ";
+        let patch = "";
+        const end = "05 05";
+        let gp5file = "";
+        let gp50file = "";
+        let convertedFile = "";
+        let isgp5=1;
+        let originalFileName = 'archivo_modificado.prst';
+        let effectOrder = [];
+        let patchNR,patchPRE,patchDST,patchNS,patchAMP,patchCAB,patchEQ,patchMOD,patchDLY,patchRVB = false;
+        let patchVOL = 50;
+        let delayTime = 500;
+        let bpm = 120;
+        let NRparam0 ,
+        PREparam0 ,PREparam1, PREparam2, PREparam3, PREparam4, PREparam5, 
+        DSTparam0 ,DSTparam1, DSTparam2, DSTparam3, DSTparam4, 
+        NSparam0 ,NSparam1, NSparam2, NSparam3, NSparam4, 
+        AMPparam0 ,AMPparam1, AMPparam2, AMPparam3, AMPparam4, AMPparam5, AMPparam6 , 
+        CABparam0, 
+        EQparam0 ,EQparam1, EQparam2, EQparam3, EQparam4, EQparam5, 
+        MODparam0 ,MODparam1, MODparam2, MODparam3, MODparam4, 
+        DLYparam0 ,DLYparam1, DLYparam2, DLYparam3, DLYparam4, DLYparam5, DLYparam6, DLYparam7,
+        RVBparam0 ,RVBparam1, RVBparam2, RVBparam3, RVBparam4, RVBparam5, RVBparam6 = 0;
+        let GLOBALinput, GLOBALcab, GLOBALfoot, GLOBALrec, GLOBALbt, GLOBALmon, GLOBALvol = 0;
+        let PREeffect = DSTeffect = NSeffect = AMPeffect = CABeffect = EQeffect = MODeffect = DLYeffect = RVBeffect = 0;
+        const gui = {};
+        const elements_gui = document.querySelectorAll('*[id]');
+        elements_gui.forEach(element => {
+            gui[element.id] = element;  //add elements with id to the gui object
+        });
+        defaultsNR=[];
+        defaultsPRE=[];
+        defaultsDST=[];
+        defaultsNS=[];
+        defaultsAMP=[];
+        defaultsCAB=[];
+        defaultsEQ=[];
+        defaultsMOD=[];
+        defaultsDLY=[];
+        defaultsRVB=[];
+        NREffectsList = {};
+        PREEffectsList = {};
+        DSTEffectsList = {};
+        NSEffectsList = {};
+        AMPEffectsList = {};
+        CABEffectsList = {};
+        EQEffectsList = {};
+        MODEffectsList = {};
+        DLYEffectsList = {};
+        RVBEffectsList = {};
+        blocksLIST  = ["nr", "pre", "dst", "amp", "cab", "eq", "mod", "dly", "rvb", "ns"];
+        defaultsLIST = [defaultsNR, defaultsPRE, defaultsDST, defaultsAMP, defaultsCAB, defaultsEQ, defaultsMOD, defaultsDLY, defaultsRVB, defaultsNS];
+        effectsLIST = [NREffectsList, PREEffectsList, DSTEffectsList, AMPEffectsList, CABEffectsList, EQEffectsList, MODEffectsList, DLYEffectsList, RVBEffectsList, NSEffectsList];
+        
+        function crc8(bytes) {
+            let crc = 0x00;
+            for (let i = 0; i < bytes.length; i++) {
+                let cur = bytes[i] & 0xFF;
+                crc ^= cur;
+                for (let j = 0; j < 8; j++) {
+                    if ((crc & 0x80) !== 0) {
+                        crc = ((crc << 1) ^ 0x07) & 0xFF;
+                    } else {
+                        crc = (crc << 1) & 0xFF;
+                    }
+                }
+            }
+            return crc & 0xFF;
         }
-        return out.trim();
-    }
 
-    function resetReadout() {
-        $('fileName').textContent = '-';
-        $('presetName').textContent = '-';
-        $('exporting').textContent = '-';
-        $('saveBtnLabel').textContent = '';
-        $('shareLink').value = '';
-        $('shareBtn').disabled = true;
-        $('shareLink').disabled = true;
-        convertedBytes = null;
-    }
+        function hexStringToBytes(hexString) {
+            let bytes = [];
+            hexString = hexString.replace(/\s+/g, '');
+            for (let i = 0; i < hexString.length; i += 2) {
+                bytes.push(parseInt(hexString.substr(i, 2), 16));
+            }
+            return bytes;
+        }
 
-    function convert(bytes, fromGp5) {
-        // ponytail: metadata-level conversion (model tag swap); the original rewrites every
-        // effect block. Upgrade path: map effect descriptors if byte-accurate output is needed.
-        const out = new Uint8Array(bytes);
-        out[4] = fromGp5 ? 0x30 : 0x00;   // "GP-5" + 0x00 vs "GP-5" + '0'
-        return out;
-    }
 
-    fileInput.addEventListener('change', (e) => {
-        resetReadout();
-        const file = e.target.files[0];
-        if (!file) return;
-        originalFileName = file.name;
+        function generateVerifier(hexData) {
+            let bytes = hexStringToBytes(hexData);
+            return crc8(bytes);
+        }
 
-        const reader = new FileReader();
-        reader.onload = () => {
-            const bytes = new Uint8Array(reader.result);
-            const magic = bytes.length >= 5 && bytes[0] === 0x47 && bytes[1] === 0x50 &&
-                bytes[2] === 0x2D && bytes[3] === 0x35;
-            const fromGp5 = magic && bytes[4] === 0x00;
-            const fromGp50 = magic && bytes[4] === 0x30;
-            if (!fromGp5 && !fromGp50) {
-                alert('Not a GP-5 or GP-50 preset file.');
+        function getName(bytes, start) {
+            let n = "";
+            let t = 0;
+            for (let i = 0; i < 10; i++) {
+                t = bytes[i + start];
+                if (t==0){t=32};
+                n = n + String.fromCharCode(t);
+            }
+            return n;
+        }
+
+        function hexToSignedInt(hex) {
+            if (hex & 0x80) {
+                hex = hex - 0x100;
+            }
+            return hex;
+        }
+
+        function bytesToNibbles(bytes) {
+            const result = [];
+
+            for (const byte of bytes) {
+                result.push((byte >> 4) & 0x0F); // nibble alto
+                result.push(byte & 0x0F);        // nibble bajo
+            }
+
+            return result;
+        }
+
+        function getEffectId(bytes, start){
+            let n = "";
+            for (let i = 0; i < 8; i++)
+            {
+                n = n + bytes[start+i].toString(16).toLowerCase();
+            }
+            return n;
+        }
+        function hexBytesToFloat(input, littleEndian = true) {
+            const bytes = input;
+            const buffer = new ArrayBuffer(4);
+            const u8 = new Uint8Array(buffer);
+
+            for (let i = 0; i < 4; i++) u8[i] = bytes[i*2]*16 + bytes[i*2+1] ;
+        
+            const dv = new DataView(buffer);
+            return dv.getFloat32(0, littleEndian);
+        }
+        function processGP50(bytes){
+            defaultsNR=[[[!0,"THRE",20,0,100,1,0]]];
+            defaultsPRE=[[[!0,"Sustain",20,0,100,1,0],[!0,"Vol",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Sustain",20,0,100,1,0],[!0,"Attack",60,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Clip",10,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Gain",20,0,100,1,0],[!0,"+3DB",1,0,1,1,0],[!0,"Bright",1,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Gain",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Gain",20,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Sense",50,0,100,1,0],[!0,"Range",50,0,100,1,0],[!0,"Q",50,0,100,1,0],[!0,"Mix",50,0,100,1,0],[!0,"Mode (Guitar/Bass)",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"VOL",50,0,100,1,0],[!0,"Low",25,0,100,1,0],[!0,"Q",70,0,100,1,0],[!0,"High",60,0,100,1,0],[!0,"Sync",0,0,1,1,2]],[[!0,"Range",50,0,100,1,0],[!0,"Q",50,0,100,1,0],[!0,"Volume",50,0,100,1,0],[!0,"Position",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Low",50,0,100,1,0],[!0,"High",50,0,100,1,0],[!0,"Dry",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"High",12,0,24,1,0],[!0,"Low",-12,-24,0,1,0],[!0,"Dry",50,0,100,1,0],[!0,"H-Vol",50,0,100,1,0],[!0,"L-VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Detune",-25,-50,50,1,0],[!0,"Wet",50,0,100,1,0],[!0,"Dry",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]],[[!0,"Body",50,0,100,1,0],[!0,"Top",50,0,100,1,0],[!0,"Volume",50,0,100,1,0],[!0,"Mode",0,0,3,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",0,0,1,1,0]]];
+            defaultsDST=[[[!0,"Gain",40,0,100,1,0],[!0,"Tone",70,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",40,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",40,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Filter",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Fuzz",40,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Fuzz",40,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Blend",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],]];
+            defaultsNS=[[[!0,"Gain",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0]]];
+            defaultsAMP=[[[!0,"Gain",30,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",30,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",35,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",40,0,100,1,0],[!0,"Treble",60,0,100,1,0],[!0,"Bright",1,0,1,1,0],[!1,"",50,1,100,1,0]],[[!0,"Gain",30,0,100,1,0],[!0,"Tone Cut",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bright",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!0,"Bright",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",25,0,100,1,0],[!0,"PRES",65,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",45,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",65,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",25,0,100,1,0],[!0,"PRES",65,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",45,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",65,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",25,0,100,1,0],[!0,"PRES",65,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",45,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",65,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain 1",40,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!0,"Gain 2",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",35,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",30,0,100,1,0],[!0,"Tone Cut",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!0,"Char",1,0,1,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain 1",30,0,100,1,0],[!0,"Tone 1",50,0,100,1,0],[!0,"Gain 2",50,0,100,1,0],[!0,"Tone 2",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Tone Cut",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Edge",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],!1],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"PRES",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"MidFreq 220Hz / 450Hz / 800Hz / 1.6Khz / 3Khz",1,0,4,1,0],[!0,"Treble",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Gain",50,0,100,1,0],[!0,"VOL",50,0,100,1,0],[!0,"Bass",50,0,100,1,0],[!0,"Middle",50,0,100,1,0],[!0,"Treble",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Volume",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"Balance",50,0,100,1,0],[!0,"EQ Freq",50,0,100,1,0],[!0,"EQ Q",50,0,100,1,0],[!0,"EQ Gain",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Volume",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"Balance",50,0,100,1,0],[!0,"EQ Freq",50,0,100,1,0],[!0,"EQ Q",50,0,100,1,0],[!0,"EQ Gain",50,0,100,1,0],[!1,"",50,0,100,1,0]]];
+            defaultsCAB=[[[!0,"VOL",50,0,100,1,0]]];
+            defaultsEQ=[[[!0,"125Hz",0,-50,50,1,0],[!0,"400Hz",0,-50,50,1,0],[!0,"800Hz",0,-50,50,1,0],[!0,"1.6kHz",0,-50,50,1,0],[!0,"4KHz",0,-50,50,1,0],[!0,"VOL",50,0,100,1,0]],[[!0,"100Hz",0,-50,50,1,0],[!0,"500Hz",0,-50,50,1,0],[!0,"1kHz",0,-50,50,1,0],[!0,"3kHz",0,-50,50,1,0],[!0,"6KHz",0,-50,50,1,0],[!0,"VOL",50,0,100,1,0]],[[!0,"33Hz",0,-50,50,1,0],[!0,"150Hz",0,-50,50,1,0],[!0,"600Hz",0,-50,50,1,0],[!0,"2kHz",0,-50,50,1,0],[!0,"8KHz",0,-50,50,1,0],[!0,"VOL",50,0,100,1,0]],[[!0,"50Hz",0,-50,50,1,0],[!0,"120Hz",0,-50,50,1,0],[!0,"400Hz",0,-50,50,1,0],[!0,"800Hz",0,-50,50,1,0],[!0,"4.5KHz",0,-50,50,1,0],[!0,"VOL",50,0,100,1,0]],[[!0,"80Hz",0,-50,50,1,0],[!0,"240Hz",0,-50,50,1,0],[!0,"750Hz",0,-50,50,1,0],[!0,"2.2kHz",0,-50,50,1,0],[!0,"6.6KHz",0,-50,50,1,0],[!1,"",50,0,100,1,0]]];
+            defaultsMOD=[[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"Tone",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"Vol",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"P.Delay",50,0,100,1,0],[!0,"F.Back",50,0,100,1,0],[!0,"Sync",0,0,1,1,2]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"P.Delay",50,0,100,1,0],[!0,"F.Back",50,0,100,1,0],[!0,"Sync",0,0,1,1,2]],[[!0,"Rate",.5,.1,10,.1,0],[!0,"Sync",0,0,1,1,1],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"VOL",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"VOL",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!1,"",50,0,100,1,0]],[[!0,"Depth",50,0,100,1,0],[!0,"Rate",.5,.1,10,.1,0],[!0,"VOL",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Bias",50,0,100,1,0],]];
+            defaultsDLY=[[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",150,20,300,1,0],[!0,"F.Back",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"R-Mix",50,0,100,1,0],[!0,"Freq",50,0,100,1,0],[!0,"Tone",50,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,1e3,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"S-Depth",50,0,100,1,0],[!0,"S-Rate",50,0,100,1,0],[!0,"S-Sync",0,0,1,1,5],[!0,"D-Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0]],[[!0,"Mix",20,0,100,1,0],[!0,"Time",500,20,500,1,0],[!0,"F.Back",30,0,100,1,0],[!0,"Sync",0,0,1,1,2],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]]];
+            defaultsRVB=[[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Damp",0,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Trail",0,0,1,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Trail",0,0,1,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Damp",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Trail",0,0,1,1,0]],[[!0,"Mix",30,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!0,"Trail",0,0,1,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0],[!1,"",50,0,100,1,0]],[[!0,"Mix",30,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Decay",50,0,100,1,0],[!1,"",50,0,100,1,0],[!0,"Damp",0,0,100,1,0],[!0,"Mod",50,0,100,1,0],[!0,"Trail",0,0,1,1,0]]];
+            NREffectsList =  {'00000000' : 0}
+            PREEffectsList = {'00000000' : 0,'01000000' : 1,'1a000000' : 2,'14000000' : 3,'0b000000' : 4,'0f000001' : 5,'15000001' : 6,'08000005' : 7,'21000001' : 8,'23000001' : 9,'29000001' : 10,'01000001' : 11}
+            DSTEffectsList = {'00000003' : 0,'02000003' : 1,'06000003' : 2,'2a000003' : 3,'29000003' : 4,'30000003' : 5,'2b000003' : 6,'22000003' : 7,'24000003' : 8,'40000003' : 9}
+            NSEffectsList =  {'0000000f' : 0,'0100000f' : 1,'0200000f' : 2,'0300000f' : 3,'0400000f' : 4,'0500000f' : 5,'0600000f' : 6,'0700000f' : 7,'0800000f' : 8,'0900000f' : 9,'0a00000f' : 10,'0b00000f' : 11,'0c00000f' : 12,'0d00000f' : 13,'0e00000f' : 14,'0f00000f' : 15,'1000000f' : 16,'1100000f' : 17,'1200000f' : 18,'1300000f' : 19,'1400000f' : 20,'1500000f' : 21,'1600000f' : 22,'1700000f' : 23,'1800000f' : 24,'1900000f' : 25,'1a00000f' : 26,'1b00000f' : 27,'1c00000f' : 28,'1d00000f' : 29,'1e00000f' : 30,'1f00000f' : 31,'2000000f' : 32,'2100000f' : 33,'2200000f' : 34,'2300000f' : 35,'2400000f' : 36,'2500000f' : 37,'2600000f' : 38,'2700000f' : 39,'2800000f' : 40,'2900000f' : 41,'2a00000f' : 42,'2b00000f' : 43,'2c00000f' : 44,'2d00000f' : 45,'2e00000f' : 46,'2f00000f' : 47,'3000000f' : 48,'3100000f' : 49,'3200000f' : 50,'3300000f' : 51,'3400000f' : 52,'3500000f' : 53,'3600000f' : 54,'3700000f' : 55,'3800000f' : 56,'3900000f' : 57,'3a00000f' : 58,'3b00000f' : 59,'3c00000f' : 60,'3d00000f' : 61,'3e00000f' : 62,'3f00000f' : 63,'4000000f' : 64,'4100000f' : 65,'4200000f' : 66,'4300000f' : 67,'4400000f' : 68,'4500000f' : 69,'4600000f' : 70,'4700000f' : 71,'4800000f' : 72,'4900000f' : 73,'4a00000f' : 74,'4b00000f' : 75,'4c00000f' : 76,'4d00000f' : 77,'4e00000f' : 78,'4f00000f' : 79}
+            AMPEffectsList = {'01000007' : 0,'03000007' : 1,'04000007' : 2,'11000007' : 3,'14000007' : 4,'15000007' : 5,'19000007' : 6,'2a000007' : 7,'2f000007' : 8,'35000007' : 9,'24000007' : 10,'27000007' : 11,'28000007' : 12,'47000007' : 13,'49000007' : 14,'4b000007' : 15,'53000007' : 16,'65000007' : 17,'6a000007' : 18,'5f000007' : 19,'5a000007' : 20,'59000007' : 21,'68000007' : 22,'69000007' : 23,'63000007' : 24,'5d000007' : 25,'6d000007' : 26,'73000007' : 27,'75000007' : 28,'77000007' : 29,'7a000008' : 30,'7b000008' : 31}
+            CABEffectsList = {'0100000a' : 0,'0400000a' : 1,'0800000a' : 2,'0900000a' : 3,'1b00000a' : 4,'1200000a' : 5,'1900000a' : 6,'1100000a' : 7,'0f00000a' : 8,'1300000a' : 9,'2200000a' : 10,'2500000a' : 11,'2e00000a' : 12,'2000000a' : 13,'2800000a' : 14,'2400000a' : 15,'2600000a' : 16,'2900000a' : 17,'1600000a' : 18,'3800000a' : 19,'3c00000a' : 20,'0000100a' : 21,'0100100a' : 22,'0200100a' : 23,'0300100a' : 24,'0400100a' : 25,'0500100a' : 26,'0600100a' : 27,'0700100a' : 28,'0800100a' : 29,'0900100a' : 30,'0a00100a' : 31,'0b00100a' : 32,'0c00100a' : 33,'0d00100a' : 34,'0e00100a' : 35,'0f00100a' : 36,'1000100a' : 37,'1100100a' : 38,'1200100a' : 39,'1300100a' : 40}
+            EQEffectsList =  {'35000001' : 0,'36000001' : 1,'39000001' : 2,'3a000001' : 3,'3c000001' : 4}
+            MODEffectsList = {'00000004' : 0,'08000004' : 1,'11000004' : 2,'13000004' : 3,'19000004' : 4,'1f000004' : 5,'15000004' : 6,'17000004' : 7,'21000004' : 8,'26000004' : 9,'28000004' : 10}
+            DLYEffectsList = {'0000000b' : 0,'0100000b' : 1,'0500000b' : 2,'0d00000b' : 3,'0200000b' : 4,'0b00000b' : 5,'1300000b' : 6,'0900000b' : 7,'0600000b' : 8,'0400000b' : 9}
+            RVBEffectsList = {'0b00000c' : 0,'0000000c' : 1,'0100000c' : 2,'0200000c' : 3,'1000000c' : 4,'0f00000c' : 5,'0400000c' : 6,'0600000c' : 7,'0700000c' : 8,'1500000c' : 9}
+            defaultsLIST = [defaultsNR, defaultsPRE, defaultsDST, defaultsAMP, defaultsCAB, defaultsEQ, defaultsMOD, defaultsDLY, defaultsRVB, defaultsNS];
+            effectsLIST = [NREffectsList, PREEffectsList, DSTEffectsList, AMPEffectsList, CABEffectsList, EQEffectsList, MODEffectsList, DLYEffectsList, RVBEffectsList, NSEffectsList];
+       
+            data = bytesToNibbles(bytes);
+            console.log(bytes);
+            console.log(data);
+            patchNR  = Boolean(data[305] & (1 << 0));
+            patchPRE = Boolean(data[305] & (1 << 1));
+            patchDST = Boolean(data[305] & (1 << 2));
+            patchAMP = Boolean(data[305] & (1 << 3));
+
+            patchCAB = Boolean(data[304] & (1 << 0));
+            patchEQ  = Boolean(data[304] & (1 << 1));
+            patchMOD = Boolean(data[304] & (1 << 2));
+            patchDLY = Boolean(data[304] & (1 << 3));
+
+            patchRVB = Boolean(data[307] & (1 << 0));
+            patchNS  = Boolean(data[307] & (1 << 1));
+
+            patchVOL = hexToSignedInt(data[178]*16+data[179]);
+
+            effectOrder[0] = data[321];
+            effectOrder[1] = data[323];
+            effectOrder[2] = data[325];
+            effectOrder[3] = data[327];
+            effectOrder[4] = data[329];
+            effectOrder[5] = data[331];
+            effectOrder[6] = data[333];
+            effectOrder[7] = data[335];
+            effectOrder[8] = data[337];
+            effectOrder[9] = data[339];
+
+            PREeffect = PREEffectsList[getEffectId(data,356)];
+            DSTeffect = DSTEffectsList[getEffectId(data,364)];
+            NSeffect  = NSEffectsList[getEffectId(data,420)];
+            AMPeffect = AMPEffectsList[getEffectId(data,372)];
+            CABeffect = CABEffectsList[getEffectId(data,380)]; 
+            EQeffect  = EQEffectsList[getEffectId(data,388)];
+            MODeffect = MODEffectsList[getEffectId(data,396)];
+            DLYeffect = DLYEffectsList[getEffectId(data,404)];
+            RVBeffect = RVBEffectsList[getEffectId(data,412)];
+
+            NRparam0 = hexBytesToFloat([data[436],data[437],data[438],data[439],data[440],data[441],data[442],data[443]]);
+
+            PREparam0 = hexBytesToFloat([data[500],data[501],data[502],data[503],data[504],data[505],data[506],data[507]]);
+            PREparam1 = hexBytesToFloat([data[508],data[509],data[510],data[511],data[512],data[513],data[514],data[515]]);
+            PREparam2 = hexBytesToFloat([data[516],data[517],data[518],data[519],data[520],data[521],data[522],data[523]]);
+            PREparam3 = hexBytesToFloat([data[524],data[525],data[526],data[527],data[528],data[529],data[530],data[531]]);
+            PREparam4 = hexBytesToFloat([data[532],data[533],data[534],data[535],data[536],data[537],data[538],data[539]]);
+            PREparam5 = hexBytesToFloat([data[540],data[541],data[542],data[543],data[544],data[545],data[546],data[547]]);
+            
+            DSTparam0 = hexBytesToFloat([data[564],data[565],data[566],data[567],data[568],data[569],data[570],data[571]]);
+            DSTparam1 = hexBytesToFloat([data[572],data[573],data[574],data[575],data[576],data[577],data[578],data[579]]);
+            DSTparam2 = hexBytesToFloat([data[580],data[581],data[582],data[583],data[584],data[585],data[586],data[587]]);
+            DSTparam3 = hexBytesToFloat([data[588],data[589],data[590],data[591],data[592],data[593],data[594],data[595]]);
+            DSTparam4 = hexBytesToFloat([data[596],data[597],data[598],data[599],data[600],data[601],data[602],data[603]]);
+
+            AMPparam0 = hexBytesToFloat([data[628],data[629],data[630],data[631],data[632],data[633],data[634],data[635]]);
+            AMPparam1 = hexBytesToFloat([data[636],data[637],data[638],data[639],data[640],data[641],data[642],data[643]]);
+            AMPparam2 = hexBytesToFloat([data[644],data[645],data[646],data[647],data[648],data[649],data[650],data[651]]);
+            AMPparam3 = hexBytesToFloat([data[652],data[653],data[654],data[655],data[656],data[657],data[658],data[659]]);
+            AMPparam4 = hexBytesToFloat([data[660],data[661],data[662],data[663],data[664],data[665],data[666],data[667]]);
+            AMPparam5 = hexBytesToFloat([data[668],data[669],data[670],data[671],data[672],data[673],data[674],data[675]]);
+            AMPparam6 = hexBytesToFloat([data[676],data[677],data[678],data[679],data[680],data[681],data[682],data[683]]);
+
+            CABparam0 = hexBytesToFloat([data[692],data[693],data[694],data[695],data[696],data[697],data[698],data[699]]);
+
+            EQparam0 = hexBytesToFloat([data[756],data[757],data[758],data[759],data[760],data[761],data[762],data[763]]);
+            EQparam1 = hexBytesToFloat([data[764],data[765],data[766],data[767],data[768],data[769],data[770],data[771]]);
+            EQparam2 = hexBytesToFloat([data[772],data[773],data[774],data[775],data[776],data[777],data[778],data[779]]);
+            EQparam3 = hexBytesToFloat([data[780],data[781],data[782],data[783],data[784],data[785],data[786],data[787]]);
+            EQparam4 = hexBytesToFloat([data[788],data[789],data[790],data[791],data[792],data[793],data[794],data[795]]);
+            EQparam5 = hexBytesToFloat([data[796],data[797],data[798],data[799],data[800],data[801],data[802],data[803]]);
+
+            MODparam0 = hexBytesToFloat([data[820],data[821],data[822],data[823],data[824],data[825],data[826],data[827]]);
+            MODparam1 = hexBytesToFloat([data[828],data[829],data[830],data[831],data[832],data[833],data[834],data[835]]);
+            MODparam2 = hexBytesToFloat([data[836],data[837],data[838],data[839],data[840],data[841],data[842],data[843]]);
+            MODparam3 = hexBytesToFloat([data[844],data[845],data[846],data[847],data[848],data[849],data[850],data[851]]);
+            MODparam4 = hexBytesToFloat([data[852],data[853],data[854],data[855],data[856],data[857],data[858],data[859]]);
+
+            DLYparam0 = hexBytesToFloat([data[884],data[885],data[886],data[887],data[888],data[889],data[890],data[891]]);
+            DLYparam1 = hexBytesToFloat([data[892],data[893],data[894],data[895],data[896],data[897],data[898],data[899]]);
+            DLYparam2 = hexBytesToFloat([data[900],data[901],data[902],data[903],data[904],data[905],data[906],data[907]]);
+            DLYparam3 = hexBytesToFloat([data[908],data[909],data[910],data[911],data[912],data[913],data[914],data[915]]);
+            DLYparam4 = hexBytesToFloat([data[916],data[917],data[918],data[919],data[920],data[921],data[922],data[923]]);
+            DLYparam5 = hexBytesToFloat([data[924],data[925],data[926],data[927],data[928],data[929],data[930],data[931]]);
+            DLYparam6 = hexBytesToFloat([data[932],data[933],data[934],data[935],data[936],data[937],data[938],data[939]]);
+            DLYparam7 = hexBytesToFloat([data[940],data[941],data[942],data[943],data[944],data[945],data[946],data[947]]);
+
+            RVBparam0 = hexBytesToFloat([data[948],data[949],data[950],data[951],data[952],data[953],data[954],data[955]]);
+            RVBparam1 = hexBytesToFloat([data[956],data[957],data[958],data[959],data[960],data[961],data[962],data[963]]);
+            RVBparam2 = hexBytesToFloat([data[964],data[965],data[966],data[967],data[968],data[969],data[970],data[971]]);
+            RVBparam3 = hexBytesToFloat([data[972],data[973],data[974],data[975],data[976],data[977],data[978],data[979]]);
+            RVBparam4 = hexBytesToFloat([data[980],data[981],data[982],data[983],data[984],data[985],data[986],data[987]]);
+            RVBparam5 = hexBytesToFloat([data[988],data[989],data[990],data[991],data[992],data[993],data[994],data[995]]);
+            RVBparam6 = hexBytesToFloat([data[996],data[997],data[998],data[999],data[1000],data[1001],data[1002],data[1003]]);
+
+            NSparam0 = hexBytesToFloat([data[1012],data[1013],data[1014],data[1015],data[1016],data[1017],data[1018],data[1019]]);
+            NSparam1 = hexBytesToFloat([data[1020],data[1021],data[1022],data[1023],data[1024],data[1025],data[1026],data[1027]]);
+            NSparam2 = hexBytesToFloat([data[1028],data[1029],data[1030],data[1031],data[1032],data[1033],data[1034],data[1035]]);
+            NSparam3 = hexBytesToFloat([data[1036],data[1037],data[1038],data[1039],data[1040],data[1041],data[1042],data[1043],]);
+            NSparam4 = hexBytesToFloat([data[1044],data[1045],data[1046],data[1047],data[1048],data[1049],data[1050],data[1051]]);
+            
+            NRctl = Boolean(data[1085] & (1 << 0));
+            PREctl = Boolean(data[1085] & (1 << 1));
+            DSTctl = Boolean(data[1085] & (1 << 2));
+            AMPctl = Boolean(data[1085] & (1 << 3));
+            CABctl = Boolean(data[1084] & (1 << 0));
+            EQctl = Boolean(data[1084] & (1 << 1));
+            MODctl = Boolean(data[1084] & (1 << 2));
+            DLYctl = Boolean(data[1084] & (1 << 3));
+            RVBctl = Boolean(data[1087] & (1 << 0));
+            NSctl = Boolean(data[1087] & (1 << 1));
+
+            NRctlB = Boolean(data[1093] & (1 << 0));
+            PREctlB = Boolean(data[1093] & (1 << 1));
+            DSTctlB = Boolean(data[1093] & (1 << 2));
+            AMPctlB = Boolean(data[1093] & (1 << 3));
+            CABctlB = Boolean(data[1092] & (1 << 0));
+            EQctlB = Boolean(data[1092] & (1 << 1));
+            MODctlB = Boolean(data[1092] & (1 << 2));
+            DLYctlB = Boolean(data[1092] & (1 << 3));
+            RVBctlB = Boolean(data[1095] & (1 << 0));
+            NSctlB = Boolean(data[1095] & (1 << 1));
+
+            refreshGUI();
+        }
+        function processGP5(bytes){
+            defaultsNR=[[[!0,"THRE",20,0,100,1]]],
+            defaultsPRE=[[[!0,"Sustain",20,0,100,1],[!0,"Vol",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Sustain",20,0,100,1],[!0,"Attack",60,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Clip",10,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",20,0,100,1],[!0,"+3DB",1,0,1,1],[!0,"Bright",1,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",20,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Sense",50,0,100,1],[!0,"Range",50,0,100,1],[!0,"Q",50,0,100,1],[!0,"Mix",50,0,100,1],[!0,"Mode (Guitar/Bass)",0,0,1,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",5,.1,10,.1],[!0,"VOL",50,0,100,1],[!0,"Low",25,0,100,1],[!0,"Q",70,0,100,1],[!0,"High",60,0,100,1]],[[!0,"Low",50,0,100,1],[!0,"High",50,0,100,1],[!0,"Dry",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"High",12,0,24,1],[!0,"Low",-12,-24,0,1],[!0,"Dry",50,0,100,1],[!0,"H-Vol",50,0,100,1],[!0,"L-VOL",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Detune",-25,-50,50,1],[!0,"Wet",50,0,100,1],[!0,"Dry",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]]],
+            defaultsDST=[[[!0,"Gain",40,0,100,1],[!0,"Tone",70,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",40,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Tone",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Tone",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",40,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Tone",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Filter",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Fuzz",40,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Fuzz",40,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Blend",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Treble",50,0,100,1],]],
+            defaultsNS=[[[!0,"Gain",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1]]],
+            defaultsAMP=[[[!0,"Gain",30,0,100,1],[!0,"Tone",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",30,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",35,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",40,0,100,1],[!0,"Treble",60,0,100,1],[!0,"Bright",1,0,1,1],[!1,"",50,1,100,1]],[[!0,"Gain",30,0,100,1],[!0,"Tone Cut",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bright",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!0,"Bright",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",25,0,100,1],[!0,"PRES",65,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",45,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",65,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",25,0,100,1],[!0,"PRES",65,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",45,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",65,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",25,0,100,1],[!0,"PRES",65,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",45,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",65,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain 1",40,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!0,"Gain 2",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",35,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",30,0,100,1],[!0,"Tone Cut",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Treble",50,0,100,1],[!0,"Char",1,0,1,1],[!1,"",50,0,100,1]],[[!0,"Gain 1",30,0,100,1],[!0,"Tone 1",50,0,100,1],[!0,"Gain 2",50,0,100,1],[!0,"Tone 2",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Tone Cut",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Edge",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],""],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!0,"PRES",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"PRES",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"MidFreq 220Hz / 450Hz / 800Hz / 1.6Khz / 3Khz",1,0,4,1],[!0,"Treble",50,0,100,1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Gain",50,0,100,1],[!0,"VOL",50,0,100,1],[!0,"Bass",50,0,100,1],[!0,"Middle",50,0,100,1],[!0,"Treble",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Volume",50,0,100,1],[!0,"Tone",50,0,100,1],[!0,"Balance",50,0,100,1],[!0,"EQ Freq",50,0,100,1],[!0,"EQ Q",50,0,100,1],[!0,"EQ Gain",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Volume",50,0,100,1],[!0,"Tone",50,0,100,1],[!0,"Balance",50,0,100,1],[!0,"EQ Freq",50,0,100,1],[!0,"EQ Q",50,0,100,1],[!0,"EQ Gain",50,0,100,1],[!1,"",50,0,100,1]]],
+            defaultsCAB=[[[!0,"VOL",50,0,100,1]]],
+            defaultsEQ=[[[!0,"125Hz",0,-50,50,1],[!0,"400Hz",0,-50,50,1],[!0,"800Hz",0,-50,50,1],[!0,"1.6kHz",0,-50,50,1],[!0,"4KHz",0,-50,50,1],[!0,"VOL",50,0,100,1]],[[!0,"100Hz",0,-50,50,1],[!0,"500Hz",0,-50,50,1],[!0,"1kHz",0,-50,50,1],[!0,"3kHz",0,-50,50,1],[!0,"6KHz",0,-50,50,1],[!0,"VOL",50,0,100,1]],[[!0,"33Hz",0,-50,50,1],[!0,"150Hz",0,-50,50,1],[!0,"600Hz",0,-50,50,1],[!0,"2kHz",0,-50,50,1],[!0,"8KHz",0,-50,50,1],[!0,"VOL",50,0,100,1]],[[!0,"50Hz",0,-50,50,1],[!0,"120Hz",0,-50,50,1],[!0,"400Hz",0,-50,50,1],[!0,"800Hz",0,-50,50,1],[!0,"4.5KHz",0,-50,50,1],[!0,"VOL",50,0,100,1]],[[!0,"80Hz",0,-50,50,1],[!0,"240Hz",0,-50,50,1],[!0,"750Hz",0,-50,50,1],[!0,"2.2kHz",0,-50,50,1],[!0,"6.6KHz",0,-50,50,1],[!1,"",50,0,100,1]]],
+            defaultsMOD=[[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"Tone",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"Tone",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"P.Delay",50,0,100,1],[!0,"F.Back",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"P.Delay",50,0,100,1],[!0,"F.Back",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Rate",.5,.1,10,.1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Depth",50,0,100,1],[!0,"Rate",.5,.1,10,.1],[!0,"VOL",50,0,100,1],[!1,"",50,0,100,1],[!0,"Bias",50,0,100,1],]],
+            defaultsDLY=[[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",150,20,300,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!0,"R-Mix",50,0,100,1],[!0,"Freq",50,0,100,1],[!0,"Tone",50,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,1e3,1],[!0,"F.Back",30,0,100,1],[!0,"S-Depth",50,0,100,1],[!0,"S-Rate",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1]],[[!0,"Mix",20,0,100,1],[!0,"Time (ms)",500,20,500,1],[!0,"F.Back",30,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]]],
+            defaultsRVB=[[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!1,"",50,0,100,1],[!0,"Damp",0,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!1,"",50,0,100,1],[!0,"Damp",50,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1]],[[!0,"Mix",30,0,100,1],[!0,"Decay",50,0,100,1],[!1,"",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!0,"Decay",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!0,"Decay",50,0,100,1],[!0,"Trail",0,0,1,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1],[!1,"",50,0,100,1]],[[!0,"Mix",30,0,100,1],[!1,"",50,0,100,1],[!0,"Decay",50,0,100,1],[!1,"",50,0,100,1],[!0,"Damp",0,0,100,1],[!0,"Mod",50,0,100,1],[!0,"Trail",0,0,1,1]]];
+            NREffectsList = {'00000000' : 0}
+            PREEffectsList = {'00000000' : 0,'01000000' : 1,'1a000000' : 2,'14000000' : 3,'0b000000' : 4,'0f000001' : 5,'15000001' : 6,'21000001' : 7,'23000001' : 8,'29000001' : 9}
+            DSTEffectsList = {'00000003' : 0,'02000003' : 1,'06000003' : 2,'2a000003' : 3,'29000003' : 4,'30000003' : 5,'2b000003' : 6,'22000003' : 7,'24000003' : 8,'40000003' : 9}
+            NSEffectsList =  {'0000000f' : 0,'0100000f' : 1,'0200000f' : 2,'0300000f' : 3,'0400000f' : 4,'0500000f' : 5,'0600000f' : 6,'0700000f' : 7,'0800000f' : 8,'0900000f' : 9,'0a00000f' : 10,'0b00000f' : 11,'0c00000f' : 12,'0d00000f' : 13,'0e00000f' : 14,'0f00000f' : 15,'1000000f' : 16,'1100000f' : 17,'1200000f' : 18,'1300000f' : 19,'1400000f' : 20,'1500000f' : 21,'1600000f' : 22,'1700000f' : 23,'1800000f' : 24,'1900000f' : 25,'1a00000f' : 26,'1b00000f' : 27,'1c00000f' : 28,'1d00000f' : 29,'1e00000f' : 30,'1f00000f' : 31,'2000000f' : 32,'2100000f' : 33,'2200000f' : 34,'2300000f' : 35,'2400000f' : 36,'2500000f' : 37,'2600000f' : 38,'2700000f' : 39,'2800000f' : 40,'2900000f' : 41,'2a00000f' : 42,'2b00000f' : 43,'2c00000f' : 44,'2d00000f' : 45,'2e00000f' : 46,'2f00000f' : 47,'3000000f' : 48,'3100000f' : 49,'3200000f' : 50,'3300000f' : 51,'3400000f' : 52,'3500000f' : 53,'3600000f' : 54,'3700000f' : 55,'3800000f' : 56,'3900000f' : 57,'3a00000f' : 58,'3b00000f' : 59,'3c00000f' : 60,'3d00000f' : 61,'3e00000f' : 62,'3f00000f' : 63,'4000000f' : 64,'4100000f' : 65,'4200000f' : 66,'4300000f' : 67,'4400000f' : 68,'4500000f' : 69,'4600000f' : 70,'4700000f' : 71,'4800000f' : 72,'4900000f' : 73,'4a00000f' : 74,'4b00000f' : 75,'4c00000f' : 76,'4d00000f' : 77,'4e00000f' : 78,'4f00000f' : 79	}
+            AMPEffectsList = {'01000007' : 0,'03000007' : 1,'04000007' : 2,'11000007' : 3,'14000007' : 4,'15000007' : 5,'19000007' : 6,'2a000007' : 7,'2f000007' : 8,'35000007' : 9,'24000007' : 10,'27000007' : 11,'28000007' : 12,'47000007' : 13,'49000007' : 14,'4b000007' : 15,'53000007' : 16,'65000007' : 17,'6a000007' : 18,'5f000007' : 19,'5a000007' : 20,'59000007' : 21,'68000007' : 22,'69000007' : 23,'63000007' : 24,'5d000007' : 25,'6d000007' : 26,'73000007' : 27,'75000007' : 28,'77000007' : 29,'7a000008' : 30,'7b000008' : 31}
+            CABEffectsList = {'0100000a' : 0,'0400000a' : 1,'0800000a' : 2,'0900000a' : 3,'1b00000a' : 4,'1200000a' : 5,'1900000a' : 6,'1100000a' : 7,'0f00000a' : 8,'1300000a' : 9,'2200000a' : 10,'2500000a' : 11,'2e00000a' : 12,'2000000a' : 13,'2800000a' : 14,'2400000a' : 15,'2600000a' : 16,'2900000a' : 17,'1600000a' : 18,'3800000a' : 19,'0000100a' : 20,'0100100a' : 21,'0200100a' : 22,'0300100a' : 23,'0400100a' : 24,'0500100a' : 25,'0600100a' : 26,'0700100a' : 27,'0800100a' : 28,'0900100a' : 29,'0a00100a' : 30,'0b00100a' : 31,'0c00100a' : 32,'0d00100a' : 33,'0e00100a' : 34,'0f00100a' : 35,'1000100a' : 36,'1100100a' : 37,'1200100a' : 38,'1300100a' : 39}
+            EQEffectsList =  {'35000001' : 0,'36000001' : 1,'39000001' : 2,'3a000001' : 3,'3c000001' : 4}
+            MODEffectsList = {'00000004' : 0,'08000004' : 1,'11000004' : 2,'13000004' : 3,'19000004' : 4,'1f000004' : 5,'15000004' : 6,'17000004' : 7,'21000004' : 8,'26000004' : 9,'28000004' : 10}
+            DLYEffectsList = {'0000000b' : 0,'0100000b' : 1,'0500000b' : 2,'0d00000b' : 3,'0200000b' : 4,'0b00000b' : 5,'1300000b' : 6,'0900000b' : 7,'0600000b' : 8,'0400000b' : 9}
+            RVBEffectsList = {'0b00000c' : 0,'0000000c' : 1,'0100000c' : 2,'0200000c' : 3,'1000000c' : 4,'0f00000c' : 5,'0400000c' : 6,'0600000c' : 7,'0700000c' : 8,'1500000c' : 9}
+            defaultsLIST = [defaultsNR, defaultsPRE, defaultsDST, defaultsAMP, defaultsCAB, defaultsEQ, defaultsMOD, defaultsDLY, defaultsRVB, defaultsNS];
+            effectsLIST = [NREffectsList, PREEffectsList, DSTEffectsList, AMPEffectsList, CABEffectsList, EQEffectsList, MODEffectsList, DLYEffectsList, RVBEffectsList, NSEffectsList];
+       
+            data = bytesToNibbles(bytes);
+            console.log(bytes);
+            console.log(data);
+            patchNR  = Boolean(data[219] & (1 << 0));
+            patchPRE = Boolean(data[219] & (1 << 1));
+            patchDST = Boolean(data[219] & (1 << 2));
+            patchAMP = Boolean(data[219] & (1 << 3));
+
+            patchCAB = Boolean(data[218] & (1 << 0));
+            patchEQ  = Boolean(data[218] & (1 << 1));
+            patchMOD = Boolean(data[218] & (1 << 2));
+            patchDLY = Boolean(data[218] & (1 << 3));
+
+            patchRVB = Boolean(data[221] & (1 << 0));
+            patchNS  = Boolean(data[221] & (1 << 1));
+
+            patchVOL = hexToSignedInt(data[178]*16+data[179]);
+
+            effectOrder[0] = data[235];
+            effectOrder[1] = data[237];
+            effectOrder[2] = data[239];
+            effectOrder[3] = data[241];
+            effectOrder[4] = data[243];
+            effectOrder[5] = data[245];
+            effectOrder[6] = data[247];
+            effectOrder[7] = data[249];
+            effectOrder[8] = data[251];
+            effectOrder[9] = data[253];
+
+            PREeffect = PREEffectsList[getEffectId(data,270)];
+            DSTeffect = DSTEffectsList[getEffectId(data,278)];
+            NSeffect  = NSEffectsList[getEffectId(data,334)];
+            AMPeffect = AMPEffectsList[getEffectId(data,286)];
+            CABeffect = CABEffectsList[getEffectId(data,294)]; 
+            EQeffect  = EQEffectsList[getEffectId(data,302)];
+            MODeffect = MODEffectsList[getEffectId(data,310)];
+            DLYeffect = DLYEffectsList[getEffectId(data,318)];
+            RVBeffect = RVBEffectsList[getEffectId(data,326)];
+
+            NRparam0 = hexBytesToFloat([data[350],data[351],data[352],data[353],data[354],data[355],data[356],data[357]]);
+
+            PREparam0 = hexBytesToFloat([data[414],data[415],data[416],data[417],data[418],data[419],data[420],data[421]]);
+            PREparam1 = hexBytesToFloat([data[422],data[423],data[424],data[425],data[426],data[427],data[428],data[429]]);
+            PREparam2 = hexBytesToFloat([data[430],data[431],data[432],data[433],data[434],data[435],data[436],data[437]]);
+            PREparam3 = hexBytesToFloat([data[438],data[439],data[440],data[441],data[442],data[443],data[444],data[445]]);
+            PREparam4 = hexBytesToFloat([data[446],data[447],data[448],data[449],data[450],data[451],data[452],data[453]]);
+            PREparam5 = hexBytesToFloat([data[454],data[455],data[456],data[457],data[458],data[459],data[460],data[461]]);
+            
+            DSTparam0 = hexBytesToFloat([data[478],data[479],data[480],data[481],data[482],data[483],data[484],data[485]]);
+            DSTparam1 = hexBytesToFloat([data[486],data[487],data[488],data[489],data[490],data[491],data[492],data[493]]);
+            DSTparam2 = hexBytesToFloat([data[494],data[495],data[496],data[497],data[498],data[499],data[500],data[501]]);
+            DSTparam3 = hexBytesToFloat([data[502],data[503],data[504],data[505],data[506],data[507],data[508],data[509]]);
+            DSTparam4 = hexBytesToFloat([data[510],data[511],data[512],data[513],data[514],data[515],data[516],data[517]]);
+
+            AMPparam0 = hexBytesToFloat([data[542],data[543],data[544],data[545],data[546],data[547],data[548],data[549]]);
+            AMPparam1 = hexBytesToFloat([data[550],data[551],data[552],data[553],data[554],data[555],data[556],data[557]]);
+            AMPparam2 = hexBytesToFloat([data[558],data[559],data[560],data[561],data[562],data[563],data[564],data[565]]);
+            AMPparam3 = hexBytesToFloat([data[566],data[567],data[568],data[569],data[570],data[571],data[572],data[573]]);
+            AMPparam4 = hexBytesToFloat([data[574],data[575],data[576],data[577],data[578],data[579],data[580],data[581]]);
+            AMPparam5 = hexBytesToFloat([data[582],data[583],data[584],data[585],data[586],data[587],data[588],data[589]]);
+            AMPparam6 = hexBytesToFloat([data[590],data[591],data[592],data[593],data[594],data[595],data[596],data[597]]);
+
+            CABparam0 = hexBytesToFloat([data[606],data[607],data[608],data[609],data[610],data[611],data[612],data[613]]);
+
+            EQparam0 = hexBytesToFloat([data[670],data[671],data[672],data[673],data[674],data[675],data[676],data[677]]);
+            EQparam1 = hexBytesToFloat([data[678],data[679],data[680],data[681],data[682],data[683],data[684],data[685]]);
+            EQparam2 = hexBytesToFloat([data[686],data[687],data[688],data[689],data[690],data[691],data[692],data[693]]);
+            EQparam3 = hexBytesToFloat([data[694],data[695],data[696],data[697],data[698],data[699],data[700],data[701]]);
+            EQparam4 = hexBytesToFloat([data[702],data[703],data[704],data[705],data[706],data[707],data[708],data[709]]);
+            EQparam5 = hexBytesToFloat([data[710],data[711],data[712],data[713],data[714],data[715],data[716],data[717]]);
+
+            MODparam0 = hexBytesToFloat([data[734],data[735],data[736],data[737],data[738],data[739],data[740],data[741]]);
+            MODparam1 = hexBytesToFloat([data[742],data[743],data[744],data[745],data[746],data[747],data[748],data[749]]);
+            MODparam2 = hexBytesToFloat([data[750],data[751],data[752],data[753],data[754],data[755],data[756],data[757]]);
+            MODparam3 = hexBytesToFloat([data[758],data[759],data[760],data[761],data[762],data[763],data[764],data[765]]);
+            MODparam4 = hexBytesToFloat([data[766],data[767],data[768],data[769],data[770],data[771],data[772],data[773]]);
+
+            DLYparam0 = hexBytesToFloat([data[798],data[799],data[800],data[801],data[802],data[803],data[804],data[805]]);
+            DLYparam1 = hexBytesToFloat([data[806],data[807],data[808],data[809],data[810],data[811],data[812],data[813]]);
+            DLYparam2 = hexBytesToFloat([data[814],data[815],data[816],data[817],data[818],data[819],data[820],data[821]]);
+            DLYparam3 = hexBytesToFloat([data[822],data[823],data[824],data[825],data[826],data[827],data[828],data[829]]);
+            DLYparam4 = hexBytesToFloat([data[830],data[831],data[832],data[833],data[834],data[835],data[836],data[837]]);
+            DLYparam5 = hexBytesToFloat([data[838],data[839],data[840],data[841],data[842],data[843],data[844],data[845]]);
+            DLYparam6 = hexBytesToFloat([data[846],data[847],data[848],data[849],data[850],data[851],data[852],data[853]]);
+            DLYparam7 = hexBytesToFloat([data[854],data[855],data[856],data[857],data[858],data[859],data[860],data[861]]);
+
+            RVBparam0 = hexBytesToFloat([data[862],data[863],data[864],data[865],data[866],data[867],data[868],data[869]]);
+            RVBparam1 = hexBytesToFloat([data[870],data[871],data[872],data[873],data[874],data[875],data[876],data[877]]);
+            RVBparam2 = hexBytesToFloat([data[878],data[879],data[880],data[881],data[882],data[883],data[884],data[885]]);
+            RVBparam3 = hexBytesToFloat([data[886],data[887],data[888],data[889],data[890],data[891],data[892],data[893]]);
+            RVBparam4 = hexBytesToFloat([data[894],data[895],data[896],data[897],data[898],data[899],data[900],data[901]]);
+            RVBparam5 = hexBytesToFloat([data[902],data[903],data[904],data[905],data[906],data[907],data[908],data[909]]);
+            RVBparam6 = hexBytesToFloat([data[910],data[911],data[912],data[913],data[914],data[915],data[916],data[917]]);
+
+            NSparam0 = hexBytesToFloat([data[926],data[927],data[928],data[929],data[930],data[931],data[932],data[933]]);
+            NSparam1 = hexBytesToFloat([data[934],data[935],data[936],data[937],data[938],data[939],data[940],data[941]]);
+            NSparam2 = hexBytesToFloat([data[942],data[943],data[944],data[945],data[946],data[947],data[948],data[949]]);
+            NSparam3 = hexBytesToFloat([data[950],data[951],data[952],data[953],data[954],data[955],data[956],data[957],]);
+            NSparam4 = hexBytesToFloat([data[958],data[959],data[960],data[961],data[962],data[963],data[964],data[965]]);
+            
+            NRctl = Boolean(data[999] & (1 << 0));
+            PREctl = Boolean(data[999] & (1 << 1));
+            DSTctl = Boolean(data[999] & (1 << 2));
+            AMPctl = Boolean(data[999] & (1 << 3));
+            CABctl = Boolean(data[998] & (1 << 0));
+            EQctl = Boolean(data[998] & (1 << 1));
+            MODctl = Boolean(data[998] & (1 << 2));
+            DLYctl = Boolean(data[998] & (1 << 3));
+            RVBctl = Boolean(data[1001] & (1 << 0));
+            NSctl = Boolean(data[1001] & (1 << 1));
+
+            NRctlB = false;
+            PREctlB = false;
+            DSTctlB = false;
+            AMPctlB = false;
+            CABctlB = false;
+            EQctlB = false;
+            MODctlB = false;
+            DLYctlB = false;
+            RVBctlB = false;
+            NSctlB = false;
+
+            refreshGUI();
+        }
+
+        function refreshGUI(){
+            const  buttons = document.getElementsByClassName("btn-blocks");
+            gui.nr_col.classList.add("d-none");
+            gui.pre_col.classList.add("d-none");
+            gui.dst_col.classList.add("d-none");
+            gui.ns_col.classList.add("d-none");
+            gui.amp_col.classList.add("d-none");
+            gui.cab_col.classList.add("d-none");
+            gui.eq_col.classList.add("d-none");
+            gui.mod_col.classList.add("d-none");
+            gui.dly_col.classList.add("d-none");
+            gui.rvb_col.classList.add("d-none");
+            for (let i = 0; i < buttons.length; i++) {
+                buttons[i].classList.remove('btn-secondary', 'btn-outline-secondary');
+            }
+            if (patchNR){
+                gui.nr_button.classList.add("btn-secondary");
+                gui.nr_col.classList.remove("d-none");
+            }else{
+                gui.nr_button.classList.add("btn-outline-secondary");
+            }
+            
+
+            updateParamsDefault(0,0,[NRparam0]);
+
+            if (patchPRE){
+                gui.pre_button.classList.add("btn-secondary");
+                gui.pre_col.classList.remove("d-none");
+            }else{
+                gui.pre_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.pre_effects_list.value = PREeffect;
+            updateParamsDefault(1,PREeffect,[PREparam0, PREparam1, PREparam2, PREparam3, PREparam4, PREparam5]);
+
+            if (patchDST){
+                gui.dst_button.classList.add("btn-secondary");
+                gui.dst_col.classList.remove("d-none");
+            }else{
+                gui.dst_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.dst_effects_list.value = DSTeffect;
+            updateParamsDefault(2, DSTeffect, [DSTparam0, DSTparam1, DSTparam2, DSTparam3, DSTparam4] );
+
+            if (patchNS){
+                gui.ns_button.classList.add("btn-secondary");
+                gui.ns_col.classList.remove("d-none");
+                gui.amp_button.classList.add("bg-danger-subtle", "btn-outline-danger");
+                gui.cab_button.classList.add("bg-danger-subtle", "btn-outline-danger");
+            }else{
+                gui.ns_button.classList.add("btn-outline-secondary");
+                gui.amp_button.classList.remove("bg-danger-subtle", "btn-outline-danger");
+                gui.cab_button.classList.remove("bg-danger-subtle", "btn-outline-danger");
+            }
+            
+            gui.ns_effects_list.value = NSeffect;
+            updateParamsDefault(9, 0, [NSparam0, NSparam1, NSparam2, NSparam3, NSparam4]);
+
+
+            if (patchAMP){
+                gui.amp_button.classList.add("btn-secondary");
+                gui.amp_col.classList.remove("d-none");
+            }else{
+                gui.amp_button.classList.add("btn-outline-secondary");
+            }
+
+            
+            gui.amp_effects_list.value = AMPeffect;
+            updateParamsDefault(3, AMPeffect, [AMPparam0, AMPparam1, AMPparam2, AMPparam3, AMPparam4, AMPparam5, AMPparam6]);
+
+
+            if (patchCAB){
+                gui.cab_button.classList.add("btn-secondary");
+                gui.cab_col.classList.remove("d-none");
+            }else{
+                gui.cab_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.cab_effects_list.value = CABeffect;
+            updateParamsDefault(4, 0, [CABparam0]);
+           
+
+            if (patchEQ){
+                gui.eq_button.classList.add("btn-secondary");
+                gui.eq_col.classList.remove("d-none");
+            }else{
+                gui.eq_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.eq_effects_list.value = EQeffect;
+            updateParamsDefault(5, EQeffect, [EQparam0, EQparam1, EQparam2, EQparam3, EQparam4, EQparam5]);
+        
+
+            if (patchMOD){
+                gui.mod_button.classList.add("btn-secondary");
+                gui.mod_col.classList.remove("d-none");
+            }else{
+                gui.mod_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.mod_effects_list.value = MODeffect;
+            updateParamsDefault(6, MODeffect, [MODparam0, MODparam1, MODparam2, MODparam3, MODparam4]);
+          
+          
+            if (patchDLY){
+                gui.dly_button.classList.add("btn-secondary");
+                gui.dly_col.classList.remove("d-none");
+            }else{
+                gui.dly_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.dly_effects_list.value = DLYeffect;
+            updateParamsDefault(7, DLYeffect, [DLYparam0, DLYparam1, DLYparam2, DLYparam3, DLYparam4, DLYparam5, DLYparam6, DLYparam7]);
+
+            
+            if (patchRVB){
+                gui.rvb_button.classList.add("btn-secondary");
+                gui.rvb_col.classList.remove("d-none");
+            }else{
+                gui.rvb_button.classList.add("btn-outline-secondary");
+            }
+            
+            gui.rvb_effects_list.value = RVBeffect;
+            updateParamsDefault(8, RVBeffect, [RVBparam0, RVBparam1, RVBparam2, RVBparam3, RVBparam4, RVBparam5, RVBparam6]);
+            
+            const  buttonsctl = document.getElementsByClassName("btn-ctl");
+           
+            const  checkctl = document.getElementsByClassName("check-ctl");
+            for (let i = 0; i < checkctl.length; i++) {
+                checkctl[i].removeAttribute("checked");
+                checkctl[i].removeAttribute("disabled");
+            }
+
+            for (let index = 0; index < 10; index++) {
+                let prox = index + 1;
+                //gui["order_"+effectOrder[index]].classList.add("order-"+prox);
+                gui.btn_list.appendChild(gui["order_"+effectOrder[index]]);
+            }
+
+            if (NRctl) {gui.nr_ctl_btn.classList.remove("d-none") } else { gui.nr_ctl_btn.classList.add("d-none") };
+            if (PREctl) {gui.pre_ctl_btn.classList.remove("d-none") } else { gui.pre_ctl_btn.classList.add("d-none") };
+            if (DSTctl) {gui.dst_ctl_btn.classList.remove("d-none") } else { gui.dst_ctl_btn.classList.add("d-none") };
+            if (NSctl) {gui.ns_ctl_btn.classList.remove("d-none") } else { gui.ns_ctl_btn.classList.add("d-none") };
+            if (AMPctl) {gui.amp_ctl_btn.classList.remove("d-none") } else { gui.amp_ctl_btn.classList.add("d-none") };
+            if (CABctl) {gui.cab_ctl_btn.classList.remove("d-none") } else { gui.cab_ctl_btn.classList.add("d-none") };
+            if (EQctl) {gui.eq_ctl_btn.classList.remove("d-none") } else { gui.eq_ctl_btn.classList.add("d-none") };
+            if (MODctl) {gui.mod_ctl_btn.classList.remove("d-none") } else { gui.mod_ctl_btn.classList.add("d-none") };
+            if (DLYctl) {gui.dly_ctl_btn.classList.remove("d-none") } else { gui.dly_ctl_btn.classList.add("d-none") };
+            if (RVBctl) {gui.rvb_ctl_btn.classList.remove("d-none") } else { gui.rvb_ctl_btn.classList.add("d-none") };
+
+            if (NRctlB) {gui.nr_ctl2_btn.classList.remove("d-none") } else { gui.nr_ctl2_btn.classList.add("d-none") };
+            if (PREctlB) {gui.pre_ctl2_btn.classList.remove("d-none") } else { gui.pre_ctl2_btn.classList.add("d-none") };
+            if (DSTctlB) {gui.dst_ctl2_btn.classList.remove("d-none") } else { gui.dst_ctl2_btn.classList.add("d-none") };
+            if (NSctlB) {gui.ns_ctl2_btn.classList.remove("d-none") } else { gui.ns_ctl2_btn.classList.add("d-none") };
+            if (AMPctlB) {gui.amp_ctl2_btn.classList.remove("d-none") } else { gui.amp_ctl2_btn.classList.add("d-none") };
+            if (CABctlB) {gui.cab_ctl2_btn.classList.remove("d-none") } else { gui.cab_ctl2_btn.classList.add("d-none") };
+            if (EQctlB) {gui.eq_ctl2_btn.classList.remove("d-none") } else { gui.eq_ctl2_btn.classList.add("d-none") };
+            if (MODctlB) {gui.mod_ctl2_btn.classList.remove("d-none") } else { gui.mod_ctl2_btn.classList.add("d-none") };
+            if (DLYctlB) {gui.dly_ctl2_btn.classList.remove("d-none") } else { gui.dly_ctl2_btn.classList.add("d-none") };
+            if (RVBctlB) {gui.rvb_ctl2_btn.classList.remove("d-none") } else { gui.rvb_ctl2_btn.classList.add("d-none") };
+
+            gui.pVol.textContent = patchVOL;
+        }
+
+        function updateParamsDefault(block , effect, values = []){
+            console.log(block,effect,values);
+            const elements = document.querySelectorAll('.'+ blocksLIST[block] +'_p_group');
+            elements.forEach(element => {element.classList.add('d-none');});
+
+            if ((block == 9) || (block == 4)){effect = 0;}
+
+            for (let i = 0; i < defaultsLIST[block][effect].length; i++) {
+                if (defaultsLIST[block][effect][i][0]){
+                    gui[blocksLIST[block]+`_p${i}_group`].classList.remove("d-none"); 
+                    gui[blocksLIST[block]+`_p${i}_value`].setAttribute("step",defaultsLIST[block][effect][i][5]);
+                    gui[blocksLIST[block]+`_p${i}_value`].setAttribute("min",defaultsLIST[block][effect][i][3]);
+                    gui[blocksLIST[block]+`_p${i}_value`].setAttribute("max",defaultsLIST[block][effect][i][4]);
+                    gui[blocksLIST[block]+`_p${i}_label`].innerText = defaultsLIST[block][effect][i][1];
+                    if (values.length==0){
+                        gui[blocksLIST[block]+`_p${i}_value`].value = defaultsLIST[block][effect][i][2];
+                        gui[blocksLIST[block]+`_p${i}_output`].textContent = defaultsLIST[block][effect][i][2];
+                    }
+                    else{
+                        gui[blocksLIST[block]+`_p${i}_value`].value = values[i];
+                        gui[blocksLIST[block]+`_p${i}_output`].textContent = values[i];
+                    }
+                }
+            }
+
+        }
+        
+        
+        document.getElementById('fileInput').addEventListener('change', e => {
+            document.getElementById('fileName').textContent = "-";
+            document.getElementById('presetName').textContent = "-";
+            document.getElementById('exporting').textContent = "-";
+            gui.shareLink.value = "";
+           
+            convertedFile = "";
+            const file = e.target.files[0];
+            if (!file) return;
+
+            gp5file = "";
+            gp50file = "";
+            originalFileName = file.name;
+            gui.shareBtn.disabled = true;
+
+            const reader = new FileReader();
+            reader.onload = () => {
+                const bytes = new Uint8Array(reader.result);
+                name = "";
+                patch = "";
+                convertedFile = "";
+                if ((bytes[0] == 0x47) && (bytes[1] == 0x50) && (bytes[2] == 0x2D) && (bytes[3] == 0x35) && (bytes[4] == 0x00) && (bytes.length == 507)) {
+                   
+                     
+                    for (let i = 25; i < 35; i++) {
+                        name += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+                    for (let i = 109; i < bytes.length; i++) {
+                        patch += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+                    for (let i = 0; i < bytes.length; i++) {
+                        gp5file += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+
+
+                    checksum = generateVerifier(spacer + name + descriptor50 + patch + end);
+
+                    checksum = checksum.toString(16).toUpperCase().padStart(2, "0") + " ";
+                    convertedFile = header50 + checksum + spacer + name + descriptor50 + patch + end;
+                    gp50file = convertedFile;
+                    gui.fileName.textContent = originalFileName;
+                    gui.presetName.textContent = getName(bytes, 25);
+                    gui.exporting.textContent = "GP5 > GP50";
+                    gui.saveBtnLabel.textContent = "GP-50";
+                    gui.pInfo.textContent = "GP-5 preset";
+                    gui.pName.textContent = "Name: " + getName(bytes, 25);
+                    gui.ctl2.classList.add("d-none");
+                    gui.shareBtn.disabled = false;
+                    isgp5=1;
+                    processGP5(bytes);
+                    return;
+                }
+                if ((bytes[0] == 0x47) && (bytes[1] == 0x50) && (bytes[2] == 0x2D) && (bytes[3] == 0x35) && (bytes[4] == 0x30) && (bytes.length == 552)) {
+                    
+                    for (let i = 25; i < 35; i++) {
+                        name += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+                    for (let i = 152; i < bytes.length - 2; i++) {
+                        patch += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+                    for (let i = 0; i < bytes.length; i++) {
+                        gp50file += bytes[i].toString(16).padStart(2, '0') + ' ';
+                    }
+                    checksum = generateVerifier(spacer + name + descriptor + patch);
+
+                    checksum = checksum.toString(16).toUpperCase().padStart(2, "0") + " ";
+                    convertedFile = header + checksum + spacer + name + descriptor + patch ;
+                    gp5file = convertedFile;
+                    gui.fileName.textContent = originalFileName;
+                    gui.presetName.textContent = getName(bytes, 25);
+                    gui.exporting.textContent = "GP50 > GP5";
+                    gui.saveBtnLabel.textContent = "GP-5";
+                    gui.pInfo.textContent = "GP-50 preset";
+                    gui.pName.textContent =  "Name: " + getName(bytes, 25);
+                    gui.ctl2.classList.remove("d-none");
+                    gui.shareBtn.disabled = false;
+                    isgp5=2;
+                    processGP50(bytes);
+                    return;
+                }
+
+                alert("The file is not a GP prst file");
+                return false;
+               
+            };
+
+            reader.readAsArrayBuffer(file);
+        });
+
+        document.getElementById('shareBtn').addEventListener('click', () => {
+            const formData = new FormData();
+            formData.append("gp5", isgp5);
+            formData.append("gp5code", gp5file);
+            formData.append("gp50code", gp50file);
+            fetch('ajax/preset.php', {
+                method: 'POST',
+                body: formData
+                })
+                .then(function(response) {
+                    if (response.ok) {
+                        return response.json();
+                    } else {
+                        return Promise.reject(response.statusText);
+                    }
+                })
+                .then(function(response) {
+                    if (response.estado==1){
+                        gui.shareLink.value = response.url;
+                        gui.shareBtn.disabled=true;
+                    }
+                    else{
+                        alert("Something went wrong! Try again.");
+                    }
+                })
+                .catch(function(error) {
+                    alert("Something went wrong! Try again.");
+                }
+                );
+        });
+        document.getElementById('saveBtn').addEventListener('click', () => {
+            if (convertedFile == "") {
+                alert("Load a GP-5 or GP-50 prst file first!");
+                return false;
+            }
+            const hexText = convertedFile;
+
+            // Extraer valores HEX válidos
+            const hexValues = hexText.match(/[0-9a-fA-F]{2}/g);
+            if (!hexValues) {
+                alert('No se encontraron bytes HEX válidos');
                 return;
             }
-            const name = hexName(bytes, 25);
-            isGp5 = fromGp5 ? 1 : 2;
-            convertedBytes = convert(bytes, fromGp5);
 
-            $('fileName').textContent = originalFileName;
-            $('presetName').textContent = name;
-            $('exporting').textContent = fromGp5 ? 'GP5 > GP50' : 'GP50 > GP5';
-            $('saveBtnLabel').textContent = fromGp5 ? 'GP-50' : 'GP-5';
-            $('pInfo').textContent = fromGp5 ? 'GP-5 preset' : 'GP-50 preset';
-            $('pName').textContent = 'Name: ' + name;
-            $('shareBtn').disabled = false;
-            $('shareLink').disabled = false;
-        };
-        reader.readAsArrayBuffer(file);
-    });
 
-    saveBtn.addEventListener('click', () => {
-        if (!convertedBytes) {
-            alert('Load a GP-5 or GP-50 prst file first!');
-            return;
-        }
-        const blob = new Blob([convertedBytes], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = (isGp5 === 1 ? 'gp50_' : 'gp5_') + originalFileName;
-        a.click();
-        URL.revokeObjectURL(url);
-    });
+            // Convertir a binario
+            const bytes = new Uint8Array(hexValues.length);
+            for (let i = 0; i < hexValues.length; i++) {
+                bytes[i] = parseInt(hexValues[i], 16);
+            }
 
-    $('shareBtn').addEventListener('click', () => {
-        if (!convertedBytes) return;
-        $('shareLink').value = URL.createObjectURL(new Blob([convertedBytes]));
-    });
-})();
+            // Crear archivo binario
+            const blob = new Blob([bytes], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+
+            const a = document.createElement('a');
+            a.href = url;
+            if (isgp5==1){
+                a.download = 'gp50_' + originalFileName;
+            }else{
+                a.download = 'gp5_' + originalFileName;
+            }
+            a.click();
+
+            URL.revokeObjectURL(url);
+        });
+    

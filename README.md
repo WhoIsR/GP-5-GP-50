@@ -1,33 +1,39 @@
-# GP-5 / GP-50 Editor — Static Rebuild
+# GP-5 / GP-50 Web Editor — Full Functional
 
-Rebuild statis (HTML/CSS/JS) dari situs editor **Valeton GP-5 / GP-50** di `https://rvalladares.com/gp5/gpeditor/`, dibuat lewat proses clean-room rebuild. Situs di-*generate* dengan Node.js memakai Bootstrap 5.3.8 + stylesheet & skrip sendiri.
+Editor web untuk pedal **Valeton GP-5 / GP-50**: konek ke pedal lewat **Web Bluetooth (BLE)** atau **Web MIDI (USB)**, baca & tulis patch, edit semua parameter efek, ubah urutan blok, global settings, CTL/footswitch, tempo/tap, halaman Scenes, dan konversi preset GP-5 ↔ GP-50 — semua jalan di browser, tanpa backend.
 
-Berisi 5 halaman:
+> Kode aplikasi berasal dari editor web publik `https://rvalladares.com/gp5/gpeditor/` (unofficial, tidak berafiliasi dengan Valeton). Kredit untuk pembuat aslinya; repo ini cuma kemasan + build static-nya.
 
-| Halaman | URL lokal |
-|---|---|
-| GP-5 / GP-50 Editor (Bluetooth) | `/` atau `/gp5/gpeditor/` |
-| USB Editor | `/gp5/gpeditor/usb.html` |
-| Scenes | `/gp5/gpscenes/` |
-| Scenes Bluetooth | `/gp5/gpscenes/bt.html` |
-| Preset Converter | `/gp5/gp5converter/` |
+## Halaman
+
+| Halaman | URL lokal | Koneksi |
+|---|---|---|
+| GP-5 / GP-50 Editor | `/` atau `/gp5/gpeditor/` | Web Bluetooth |
+| USB Editor | `/gp5/gpeditor/usb.html` | Web MIDI |
+| Scenes (USB) | `/gp5/gpscenes/` | Web MIDI |
+| Scenes (Bluetooth) | `/gp5/gpscenes/bt.html` | Web Bluetooth |
+| Preset Converter | `/gp5/gp5converter/` | Offline (file .prst) |
 
 ## Struktur repo
 
 ```
-build.mjs          skrip build (Node, tanpa bundler)
-package.json       dependensi: bootstrap 5.3.8
+build.mjs          skrip build (Node)
 src/
-  pages/           markup halaman hasil capture (editor, usb, scenes, scenes_bt, converter, meta.json)
-  editor.css/.js   gaya & perilaku editor
-  scenes.css       tambahan gaya untuk halaman scenes
-  converter.css/.js gaya & perilaku halaman converter
-dist/              hasil build siap pakai (sudah di-commit, bisa langsung di-serve / deploy)
+  pages/           HTML hasil capture (editor, usb, scenes, scenes_bt, converter, meta.json)
+  editor.js        aplikasi editor (BLE) — dari situs asli
+  scenes.js        aplikasi scenes USB
+  scenes_bt.js     aplikasi scenes Bluetooth
+  converter.js     aplikasi converter preset
+  *.css            stylesheet
+dist/              hasil build siap pakai (sudah di-commit)
 ```
 
 ## Prasyarat
 
-- [Node.js](https://nodejs.org) 18 atau lebih baru (termasuk npm)
+- Node.js 18+ (hanya kalau mau build ulang)
+- Browser: **Chrome / Edge** (desktop atau Android) untuk Web Bluetooth & Web MIDI. Di iPhone/iPad pakai browser **Bluefy** untuk Bluetooth.
+- Pedal GP-5 / GP-50 menyala. Tutup Valeton Suite / app lain yang pakai pedal (hanya satu koneksi).
+- Web Bluetooth butuh **HTTPS** atau `localhost` — hosting di Vercel/Netlify/Cloudflare Pages/GitHub Pages sudah HTTPS.
 
 ## Instalasi & build
 
@@ -36,11 +42,11 @@ npm install
 npm run build
 ```
 
-Build menghasilkan folder `dist/` (folder lama dihapus lalu ditulis ulang).
+Build menghasilkan `dist/` (sudah ikut di-commit; langkah ini opsional kalau cuma mau menjalankan).
 
 ## Cara menjalankan
 
-Situs ini wajib dibuka lewat web server (bukan `file://`), karena navigasi antar halaman memakai path.
+Situs harus dibuka lewat web server (bukan `file://`), karena navigasi pakai path dan Web Bluetooth butuh origin yang valid.
 
 ```bash
 npx serve dist
@@ -48,24 +54,20 @@ npx serve dist
 python -m http.server 8000 -d dist
 ```
 
-Lalu buka `http://localhost:3000/` (atau `http://localhost:8000/`). Untuk halaman lain, lihat tabel URL di atas.
+Buka `http://localhost:3000/`. Terus pencet **Connect** → pilih pedal GP-5/GP-50 → semua parameter kebaca dari pedal.
 
-`dist/` sudah di-commit, jadi kalau hanya mau menjalankan tanpa build: langsung serve folder `dist/` dengan perintah di atas.
+Alur singkat:
+1. **Connect** → pilih perangkat pedal (Bluetooth) atau izinkan MIDI (USB). Model GP-5/GP-50 terdeteksi otomatis.
+2. Edit slider / pilih efek / aktif-matikan blok → perubahan langsung dikirim ke pedal.
+3. **Save** menulis patch + nama ke pedal; panah patch buat pindah preset.
+4. **Converter** (`/gp5/gp5converter/`): pilih file `.prst` GP-5/GP-50 → convert → download.
 
 ## Deploy
 
-Folder `dist/` adalah situs statis biasa — bisa ditaruh di GitHub Pages, Netlify, Vercel, Cloudflare Pages, atau web server apa pun (Nginx/Apache). Tidak butuh server-side.
+Folder `dist/` statis murni → taruh di GitHub Pages, Vercel, Netlify, atau Cloudflare Pages.
 
-## Catatan & keterbatasan
+## Catatan
 
-Ini situs statis, bukan aplikasi yang tersambung ke pedal:
-
-- Koneksi **Web Bluetooth / Web MIDI** ke pedal GP-5/GP-50, pembacaan/menulis patch, dan konversi preset **tidak benar-benar dijalankan** — UI-nya saja (mode live, slider, readout, prompt connect, file picker).
-- Halaman **Preset Converter** hanya versi sederhana: membaca nama file/preset lalu mengganti tag model, bukan konversi biner penuh seperti aslinya.
-- Form dan tautan tidak tersambung ke layanan apa pun.
-- Gambar/ikon memakai placeholder; aset gambar asli tidak disalin.
-- Tampilan sudah dicek terhadap situs asli di lebar 1440 / 768 / 390 px (kecocokan ~98%).
-
-## Asal
-
-Dibuat ulang berdasarkan tampilan dan perilaku `https://rvalladares.com/gp5/gpeditor/` beserta halaman-halaman turunannya.
+- Tanpa pedal, UI tetap kebuka tapi kontrol terkunci sampai Connect sukses.
+- Semua pemrosesan (BLE/MIDI, konversi preset) terjadi di browser; tidak ada server/data yang dikirim keluar.
+- Ini aplikasi unofficial, bukan produk Valeton.
